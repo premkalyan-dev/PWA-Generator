@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DiagnoIQ Secure Report</title>
+
+<style>
+* { box-sizing:border-box }
+
+body {
+  margin:0;
+  font-family: system-ui, -apple-system;
+  background:#f4f8ff;
+  padding:12px;
+}
+
+.container {
+  max-width:480px;
+  margin:auto;
+  padding-bottom: 100px;
+}
+
+.card {
+  background:#fff;
+  border-radius:18px;
+  padding:20px;
+  box-shadow:0 6px 18px rgba(0,0,0,.08);
+}
+
+.header {
+  text-align:center;
+  margin-bottom: 20px;
+}
+
+.header h2 {
+  margin:0;
+  font-size:20px;
+  color:#0d47a1;
+}
+
+.header p {
+  font-size:13px;
+  color:#666;
+  margin-top: 4px;
+}
+
+.grid {
+  display:grid;
+  grid-template-columns: 1fr 1fr;
+  gap:12px;
+}
+
+.info {
+  background:#f8fbff;
+  padding:12px;
+  border-radius:14px;
+  border: 1px solid #eef3fb;
+}
+
+.info label {
+  font-size:11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color:#777;
+}
+
+.info div {
+  font-weight:600;
+  color:#0d47a1;
+  margin-top:4px;
+  font-size: 14px;
+}
+
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #fff;
+  padding: 16px 20px;
+  box-shadow: 0 -10px 25px rgba(0,0,0,0.05);
+  display: flex;
+  gap: 12px;
+  z-index: 100;
+  border-top: 1px solid #eee;
+}
+
+.nav-btn {
+  flex: 1;
+  padding: 16px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 15px;
+  cursor: pointer;
+  text-align: center;
+  border: none;
+}
+
+.btn-primary {
+  background: #1976d2;
+  color: #fff;
+}
+
+.btn-secondary {
+  background: #ffffff;
+  color: #1976d2;
+  border: 2px solid #1976d2;
+}
+
+.chat {
+  position:fixed;
+  inset:0;
+  background:#eef3fb;
+  display:flex;
+  flex-direction:column;
+  z-index: 200;
+}
+
+.hidden { display:none !important; }
+
+.chat-header {
+  background:#1976d2;
+  color:#fff;
+  padding:16px;
+  text-align:center;
+  font-weight:700;
+}
+
+.chat-body {
+  flex:1;
+  overflow:auto;
+  padding:14px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+
+.msg {
+  max-width:80%;
+  padding:12px;
+  border-radius:16px;
+  font-size:14px;
+}
+
+.user {
+  align-self:flex-end;
+  background:#1976d2;
+  color:white;
+}
+
+.bot {
+  align-self:flex-start;
+  background:white;
+  color:#333;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+}
+
+.actions {
+  padding:12px;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  background:#fff;
+}
+
+.actions button {
+  width:100%;
+  padding:12px;
+  font-size:14px;
+  border-radius:10px;
+  border:1px solid #1976d2;
+  background:white;
+  color:#1976d2;
+  font-weight:600;
+}
+
+.chat-input {
+  display:flex;
+  gap:8px;
+  padding:12px;
+  background:#fff;
+  border-top:1px solid #ddd;
+}
+
+.chat-input input {
+  flex:1;
+  padding:12px;
+  border-radius:12px;
+  border:1px solid #ccc;
+}
+
+.chat-input button {
+  padding:12px 20px;
+  border:none;
+  border-radius:12px;
+  background:#1976d2;
+  color:white;
+  font-weight:600;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container" id="summary">
+  <div class="card">
+    <div class="header">
+      <h2>Secure Medical Report</h2>
+      <p id="reportHeader">Loading...</p>
+    </div>
+
+    <!-- 🔥 Dynamic KPI Grid -->
+    <div class="grid">
+      <div class="info">
+        <label>Patient</label>
+        <div id="patientInfo">Loading...</div>
+      </div>
+
+      <div class="info">
+        <label>Status</label>
+        <div id="statusInfo">Loading...</div>
+      </div>
+
+      <div class="info">
+        <label>Report ID</label>
+        <div id="reportId">Loading...</div>
+      </div>
+
+      <div class="info">
+        <label>Lab Ref</label>
+        <div id="labRef">Loading...</div>
+      </div>
+    </div>
+
+    <div style="margin-top:20px; font-size:13px; color:#666; text-align:center;">
+      Your data is encrypted and secure.
+    </div>
+  </div>
+</div>
+
+<div class="bottom-nav" id="bottomNav">
+  <a href="tel:+911234567890" class="nav-btn btn-secondary">📞 Call Lab</a>
+  <button class="nav-btn btn-primary" onclick="openChat()">View Summary</button>
+</div>
+
+<div class="chat hidden" id="chat">
+  <div class="chat-header">DiagnoIQ Assistant</div>
+
+  <div class="chat-body" id="chatLog">
+    <div class="msg bot">Hello 👋 I can explain your report results. What would you like to know?</div>
+  </div>
+
+  <div class="actions" id="chatActions">
+    <button onclick="quickAsk('Hemoglobin')">🩸 Hemoglobin</button>
+    <button onclick="quickAsk('How many parameters')">📊 Total Parameters</button>
+    <button onclick="quickAsk('How many tests')">🧪 Total Tests</button>
+    <button onclick="downloadReport()">📥 Download Report</button>
+  </div>
+
+  <div class="chat-input">
+    <input id="chatText" placeholder="Type your question..." />
+    <button onclick="sendChat()">Send</button>
+  </div>
+</div>
+
+<script>
+const summary = document.getElementById("summary");
+const bottomNav = document.getElementById("bottomNav");
+const chat = document.getElementById("chat");
+const chatLog = document.getElementById("chatLog");
+const chatText = document.getElementById("chatText");
+const chatActions = document.getElementById("chatActions");
+
+
+function openChat(){
+  summary.classList.add("hidden");
+  bottomNav.classList.add("hidden");
+  chat.classList.remove("hidden");
+  chatActions.classList.remove("hidden"); // show buttons again
+  history.pushState({ chatOpen: true }, "");
+}
+
+
+function addMsg(type,text){
+  const d=document.createElement("div");
+  d.className=`msg ${type}`;
+  d.textContent=text;
+  chatLog.appendChild(d);
+  chatLog.scrollTop=chatLog.scrollHeight;
+}
+
+/* ================= LOAD KPI SUMMARY ================= */
+async function loadSummary(){
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const pid = params.get("pid");
+    const rid = params.get("rid");
+    const exp = params.get("exp");
+    const sig = params.get("sig");
+
+    const response = await fetch(
+      `/api/summary?pid=${pid}&rid=${rid}&exp=${exp}&sig=${sig}`
+    );
+
+    const data = await response.json();
+
+    document.getElementById("patientInfo").innerText =
+      `${data.gender}, ${data.age}Y`;
+
+    document.getElementById("statusInfo").innerText =
+      `✔ ${data.status}`;
+
+    document.getElementById("reportId").innerText =
+      data.reportId;
+
+    document.getElementById("labRef").innerText =
+      data.labRef;
+
+    document.getElementById("reportHeader").innerText =
+      `Patient: ${data.patientName}`;
+
+  } catch(err){
+    console.error("Summary load error:", err);
+  }
+}
+
+/* ================= CHAT ================= */
+async function sendChat(){
+
+  console.log("Running chat query...");
+  const q = chatText.value.trim();
+  if(!q) return;
+
+  addMsg("user", q);
+chatActions.classList.add("hidden"); // hide buttons when chatting
+chatText.value = "";
+
+
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const pid = params.get("pid");
+    const rid = params.get("rid");
+    const exp = params.get("exp");
+    const sig = params.get("sig");
+
+    const response = await fetch(
+      `/chat?pid=${pid}&rid=${rid}&exp=${exp}&sig=${sig}`,
+      {
+        method:"POST",
+        headers:{ "Content-Type":"application/json" },
+        body:JSON.stringify({ question:q })
+      }
+    );
+
+    const data = await response.json();
+    addMsg("bot", data.answer || "No response.");
+
+  } catch(err){
+    addMsg("bot","Server connection error.");
+  }
+}
+
+function quickAsk(text){
+  chatText.value = text;
+  sendChat();
+}
+
+function downloadReport(){
+  const params = new URLSearchParams(window.location.search);
+  const pid = params.get("pid");
+  const rid = params.get("rid");
+  const exp = params.get("exp");
+  const sig = params.get("sig");
+
+  window.location.href =
+    `/download-report?pid=${pid}&rid=${rid}&exp=${exp}&sig=${sig}`;
+}
+window.addEventListener("popstate", function(event){
+  if(chat.classList.contains("hidden") === false){
+    // If chat is open, close it instead of exiting
+    chat.classList.add("hidden");
+    summary.classList.remove("hidden");
+    bottomNav.classList.remove("hidden");
+  }
+});
+/* Load summary when page opens */
+window.addEventListener("load", loadSummary);
+</script>
+
+</body>
+</html>

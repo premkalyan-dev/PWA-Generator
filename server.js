@@ -102,18 +102,29 @@ app.get("/api/summary", validateSignedRequest, async (req, res) => {
 
     /* 🔍 Check for abnormal values */
     const abnormalCheck = await pool.query(
-      `SELECT 1
-       FROM PatientTestResult ptr
-       JOIN TestParameter tp
-         ON tp.TestParameterId = ptr.TestParameterId
-       WHERE ptr.PatientID = $1
-       AND (
-            (tp.Ref_Min_Range IS NOT NULL AND ptr.ResultValue < tp.Ref_Min_Range::numeric)
-         OR (tp.Ref_Max_Range IS NOT NULL AND ptr.ResultValue > tp.Ref_Max_Range::numeric)
-       )
-       LIMIT 1`,
-      [patient.patientid]
-    );
+  `SELECT 1
+FROM TestResult ptr
+JOIN TestParameter tp
+  ON tp.TestParameterId = ptr.TestParameterId
+WHERE ptr.PatientID = $1
+AND ptr.ResultValue ~ '^[0-9.]+$'
+AND (
+  (
+    tp.Ref_Min_Range IS NOT NULL
+    AND tp.Ref_Min_Range ~ '^[0-9.]+$'
+    AND ptr.ResultValue::numeric < tp.Ref_Min_Range::numeric
+  )
+  OR
+  (
+    tp.Ref_Max_Range IS NOT NULL
+    AND tp.Ref_Max_Range ~ '^[0-9.]+$'
+    AND ptr.ResultValue::numeric > tp.Ref_Max_Range::numeric
+  )
+)
+LIMIT 1;`,
+  [patient.patientid]
+);
+
 
     const status = abnormalCheck.rows.length ? "Attention Required" : "Ready";
 
@@ -133,19 +144,20 @@ app.get("/api/summary", validateSignedRequest, async (req, res) => {
 });
 
 /* ================= CHATBOT ================= */
+/* ================= CHATBOT ================= */
 app.post("/chat", validateSignedRequest, async (req, res) => {
+
   const { question } = req.body;
 
-
-  
   if (!question)
     return res.json({ answer: "Please ask a question." });
 
   try {
+
     const lowerQ = question.toLowerCase();
     const { pid } = req.context;
 
-    // Get real patient ID
+    // 🔹 Get real patient id from hashed pid
     const patientQuery = await pool.query(
       `SELECT PatientID
        FROM Patient
@@ -158,7 +170,47 @@ app.post("/chat", validateSignedRequest, async (req, res) => {
 
     const patientId = patientQuery.rows[0].patientid;
 
-    // Fetch matching test parameter
+    // =====================================================
+    // 🟢 KPI QUESTIONS (TOTAL PARAMETERS / TOTAL TESTS)
+    // =====================================================
+
+    if (
+      lowerQ.includes("parameter") ||
+      lowerQ.includes("total test") ||
+      lowerQ.includes("how many test") ||
+      lowerQ.includes("number of test")
+    ) {
+
+      // TOTAL PARAMETERS
+      const paramResult = await pool.query(
+        `SELECT COUNT(*) AS totalparams
+         FROM TestResult
+         WHERE PatientID = $1`,
+        [patientId]
+      );
+
+      // TOTAL TESTS  (USE LMSId NOT TestId)
+      const testResult = await pool.query(
+        `SELECT COUNT(DISTINCT tp.LMSId) AS totaltests
+         FROM TestResult tr
+         JOIN TestParameter tp
+           ON tp.TestParameterId = tr.TestParameterId
+         WHERE tr.PatientID = $1`,
+        [patientId]
+      );
+
+      return res.json({
+        answer: `
+Total Parameters: ${paramResult.rows[0].totalparams}
+Total Tests: ${testResult.rows[0].totaltests}
+        `
+      });
+    }
+
+    // =====================================================
+    // 🔬 LAB PARAMETER QUESTIONS (HEMOGLOBIN etc.)
+    // =====================================================
+
     const { rows } = await pool.query(
       `SELECT tp.ParameterName,
               tr.ResultValue,
@@ -181,7 +233,6 @@ app.post("/chat", validateSignedRequest, async (req, res) => {
 
     const result = rows[0];
 
-    // Convert to number for comparison
     const value = parseFloat(result.resultvalue);
     const min = result.ref_min_range ? parseFloat(result.ref_min_range) : null;
     const max = result.ref_max_range ? parseFloat(result.ref_max_range) : null;
@@ -200,10 +251,11 @@ Status: ${status}
     });
 
   } catch (err) {
-    console.error(err);
+    console.error("CHATBOT ERROR:", err);
     res.status(500).json({ answer: "Server error." });
   }
 });
+
 
 /* ================= DOWNLOAD REPORT ================= */
 app.get("/download-report", validateSignedRequest, (req, res) => {

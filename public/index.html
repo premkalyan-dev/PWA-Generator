@@ -193,12 +193,17 @@ body {
 .chat-input button {
   padding:12px 20px;
   border:none;
+
+
+
+
+  
   border-radius:12px;
   background:#1976d2;
   color:white;
   font-weight:600;
 }
-</style>
+</style>`
 </head>
 
 <body>
@@ -335,7 +340,6 @@ async function sendChat(){
   addMsg("user", q);
 chatActions.classList.add("hidden"); // hide buttons when chatting
 chatText.value = "";
-
 
   try {
     const params = new URLSearchParams(window.location.search);

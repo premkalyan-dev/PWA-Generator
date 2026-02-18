@@ -49,12 +49,22 @@ function validateSignedRequest(req, res, next) {
   if (!pid || !rid || !exp || !sig)
     return res.status(401).json({ error: "Missing access token" });
 
-  if (Date.now() > Number(exp))
-    return res.status(401).json({ error: "Link expired" });
+if (Date.now() > Number(exp)) {
+  return res.status(401).json({
+    sessionExpired: true,
+    message: "Your session has expired. Please request a new report link."
+  });
+}
+
 
   const expected = signPayload(`${pid}|${rid}|${exp}`);
-  if (expected !== sig)
-    return res.status(401).json({ error: "Invalid signature" });
+  if (expected !== sig) {
+  return res.status(401).json({
+    sessionExpired: true,
+    message: "Invalid or expired session. Please request a new link."
+  });
+}
+
 
   req.context = { pid, rid };
   next();
@@ -124,8 +134,6 @@ AND (
 LIMIT 1;`,
   [patient.patientid]
 );
-
-
     const status = abnormalCheck.rows.length ? "Attention Required" : "Ready";
 
     res.json({
@@ -143,21 +151,18 @@ LIMIT 1;`,
   }
 });
 
-/* ================= CHATBOT ================= */
+
 /* ================= CHATBOT ================= */
 app.post("/chat", validateSignedRequest, async (req, res) => {
 
   const { question } = req.body;
+  const { pid } = req.context;
 
   if (!question)
     return res.json({ answer: "Please ask a question." });
 
   try {
 
-    const lowerQ = question.toLowerCase();
-    const { pid } = req.context;
-
-    // 🔹 Get real patient id from hashed pid
     const patientQuery = await pool.query(
       `SELECT PatientID
        FROM Patient
@@ -170,92 +175,28 @@ app.post("/chat", validateSignedRequest, async (req, res) => {
 
     const patientId = patientQuery.rows[0].patientid;
 
-    // =====================================================
-    // 🟢 KPI QUESTIONS (TOTAL PARAMETERS / TOTAL TESTS)
-    // =====================================================
-
-    if (
-      lowerQ.includes("parameter") ||
-      lowerQ.includes("total test") ||
-      lowerQ.includes("how many test") ||
-      lowerQ.includes("number of test")
-    ) {
-
-      // TOTAL PARAMETERS
-      const paramResult = await pool.query(
-        `SELECT COUNT(*) AS totalparams
-         FROM TestResult
-         WHERE PatientID = $1`,
-        [patientId]
-      );
-
-      // TOTAL TESTS  (USE LMSId NOT TestId)
-      const testResult = await pool.query(
-        `SELECT COUNT(DISTINCT tp.LMSId) AS totaltests
-         FROM TestResult tr
-         JOIN TestParameter tp
-           ON tp.TestParameterId = tr.TestParameterId
-         WHERE tr.PatientID = $1`,
-        [patientId]
-      );
-
-      return res.json({
-        answer: `
-Total Parameters: ${paramResult.rows[0].totalparams}
-Total Tests: ${testResult.rows[0].totaltests}
-        `
-      });
-    }
-
-    // =====================================================
-    // 🔬 LAB PARAMETER QUESTIONS (HEMOGLOBIN etc.)
-    // =====================================================
-
-    const { rows } = await pool.query(
-      `SELECT tp.ParameterName,
-              tr.ResultValue,
-              tp.Ref_Min_Range,
-              tp.Ref_Max_Range
-       FROM TestResult tr
-       JOIN TestParameter tp
-         ON tp.TestParameterId = tr.TestParameterId
-       WHERE tr.PatientID = $1
-       AND LOWER(tp.ParameterName) LIKE $2
-       LIMIT 1`,
-      [patientId, `%${lowerQ}%`]
+    const aiResponse = await axios.get(
+      "http://127.0.0.1:8000/ask-ai",
+      {
+        params: {
+          q: question,
+          patient_id: patientId
+        }
+      }
     );
+const aiAnswer = aiResponse.data.answer;
 
-    if (!rows.length) {
-      return res.json({
-        answer: "I couldn’t find that test in your report. Try asking like: Hemoglobin, TSH, HbA1c, Cholesterol etc.",
-      });
-    }
-
-    const result = rows[0];
-
-    const value = parseFloat(result.resultvalue);
-    const min = result.ref_min_range ? parseFloat(result.ref_min_range) : null;
-    const max = result.ref_max_range ? parseFloat(result.ref_max_range) : null;
-
-    let status = "Normal";
-
-    if (min !== null && value < min) status = "Below Normal";
-    if (max !== null && value > max) status = "Above Normal";
-
-    return res.json({
-      answer: `
-${result.parametername}: ${value}
-Normal Range: ${min ?? "N/A"} - ${max ?? "N/A"}
-Status: ${status}
-      `,
-    });
-
-  } catch (err) {
-    console.error("CHATBOT ERROR:", err);
-    res.status(500).json({ answer: "Server error." });
-  }
+return res.json({
+  answer: aiAnswer && aiAnswer.trim().length > 0
+    ? aiAnswer
+    : "Sorry, I couldn't understand that question related to your report."
 });
 
+  } catch (err) {
+    console.error("AI ERROR:", err.message);
+    res.status(500).json({ answer: "AI Server error." });
+  }
+});
 
 /* ================= DOWNLOAD REPORT ================= */
 app.get("/download-report", validateSignedRequest, (req, res) => {
